@@ -245,9 +245,20 @@ impl Client {
                 "clangd" => c"llvm",
                 "ty" => c"python",
                 "gopls" => c"go",
+                "sourcekit-lsp" => c"swift",
+                "rust-analyzer" => c"rust",
                 _ => return Err(std::io::Error::from(std::io::ErrorKind::NotFound).into()),
             };
-            let root = CString::new(root_path.as_os_str().as_encoded_bytes())
+            // A trusted parent may contain several Go modules linked via
+            // relative replace directives. Keep the LSP project root, but
+            // let the checker resolve sources up to the workspace boundary.
+            let workspace = helix_loader::find_workspace().0;
+            let host_root = if cmd == "gopls" && root_path.starts_with(&workspace) {
+                &workspace
+            } else {
+                &root_path
+            };
+            let root = CString::new(host_root.as_os_str().as_encoded_bytes())
                 .map_err(|_| std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
             let (editor, host) = UnixStream::pair()?;
             editor.set_nonblocking(true)?;
