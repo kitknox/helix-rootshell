@@ -128,6 +128,10 @@ pub fn runtime_file(rel_path: impl AsRef<Path>) -> PathBuf {
 }
 
 pub fn config_dir() -> PathBuf {
+    #[cfg(target_os = "ios")]
+    if let Ok(home) = path::home_dir() {
+        return home.join(".config/helix");
+    }
     // TODO: allow env var override
     let strategy = choose_base_strategy().expect("Unable to find the config directory!");
     let mut path = strategy.config_dir();

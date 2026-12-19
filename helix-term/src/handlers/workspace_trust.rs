@@ -62,13 +62,18 @@ fn select() -> ui::Select<TrustUntrustStatus> {
                 let mut trust = WorkspaceTrust::load(true);
                 match option {
                     TrustUntrustStatus::DenyAlways => {
-                        trust.exclude_workspace();
+                        if let Err(error) = trust.exclude_workspace() {
+                            editor.set_error(format!("Could not save workspace exclusion: {error}"));
+                        }
                     }
                     TrustUntrustStatus::DenyOnce => {
                         // Do nothing
                     }
                     TrustUntrustStatus::AllowAlways => {
-                        trust.trust_workspace();
+                        if let Err(error) = trust.trust_workspace() {
+                            editor.set_error(format!("Could not save workspace trust: {error}"));
+                            return;
+                        }
 
                         let documents: Vec<DocumentId> = editor.documents.keys().cloned().collect();
                         for document_id in documents.iter() {

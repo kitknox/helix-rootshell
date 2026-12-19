@@ -1,6 +1,22 @@
 //! Functions for working with [Path].
 
+#[cfg(not(target_os = "ios"))]
 pub use etcetera::home_dir;
+
+#[cfg(target_os = "ios")]
+static SHELL_HOME: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// The host supplies the local shell home before parsing any editor paths.
+/// Never mutate the app process environment shared by other terminal panes.
+#[cfg(target_os = "ios")]
+pub fn initialize_shell_home(home: PathBuf) {
+    let _ = SHELL_HOME.set(home);
+}
+
+#[cfg(target_os = "ios")]
+pub fn home_dir() -> Result<PathBuf, etcetera::HomeDirError> {
+    SHELL_HOME.get().cloned().map_or_else(etcetera::home_dir, Ok)
+}
 use once_cell::sync::Lazy;
 use regex_cursor::{engines::meta::Regex, Input};
 use ropey::RopeSlice;

@@ -177,7 +177,15 @@ fn expand_impl(src: &OsStr, mut resolve: impl FnMut(&OsStr) -> Option<OsString>)
 /// * `${<var>:=<default>}`, `${<var>=default}`
 ///
 pub fn expand<S: AsRef<OsStr> + ?Sized>(src: &S) -> Cow<'_, OsStr> {
-    expand_impl(src.as_ref(), |var| std::env::var_os(var))
+    expand_impl(src.as_ref(), |var| {
+        #[cfg(target_os = "ios")]
+        if var == "HOME" {
+            return crate::path::home_dir().ok().map(PathBuf::into_os_string);
+        } else if var == "PWD" {
+            return Some(current_working_dir().into_os_string());
+        }
+        std::env::var_os(var)
+    })
 }
 
 #[derive(Debug)]

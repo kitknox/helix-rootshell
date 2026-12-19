@@ -4415,7 +4415,9 @@ fn trust_workspace(
         return Ok(());
     }
 
-    helix_loader::workspace_trust::WorkspaceTrust::load(false).trust_workspace();
+    helix_loader::workspace_trust::WorkspaceTrust::load(false)
+        .trust_workspace()
+        .context("Could not save workspace trust")?;
 
     cx.editor.config_events.0.send(ConfigEvent::Refresh)?;
     // HACK
@@ -4431,6 +4433,8 @@ fn untrust_workspace(
         return Ok(());
     }
 
-    helix_loader::workspace_trust::WorkspaceTrust::load(false).untrust_workspace();
+    helix_loader::workspace_trust::WorkspaceTrust::load(false)
+        .untrust_workspace()
+        .context("Could not revoke workspace trust")?;
     Ok(())
 }

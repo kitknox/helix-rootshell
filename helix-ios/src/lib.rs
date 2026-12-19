@@ -353,6 +353,20 @@ fn run_helix(
     running: Arc<AtomicBool>,
     resize_rx: mpsc::UnboundedReceiver<(u16, u16)>,
 ) {
+    #[cfg(all(feature = "host-lsp", target_os = "ios"))]
+    {
+        unsafe extern "C" {
+            fn rootshell_helix_home() -> *mut c_char;
+        }
+        // SAFETY: the host returns a new strdup allocation, owned here.
+        let ptr = unsafe { rootshell_helix_home() };
+        if !ptr.is_null() {
+            let home = unsafe { CStr::from_ptr(ptr) }.to_string_lossy().into_owned();
+            unsafe { libc::free(ptr.cast()) };
+            helix_stdx::path::initialize_shell_home(PathBuf::from(home));
+        }
+    }
+
     // Parse CLI arguments first so -c and --log take effect.
     let args = match helix_term::args::Args::parse_from_iter(raw_args) {
         Ok(args) => args,
@@ -374,22 +388,14 @@ fn run_helix(
 
     // Initialize config/log files (safe to call multiple times; only first wins).
     // Use -c / --log from parsed args if provided.
-    // Build the config path explicitly from $HOME (which ios_setenv sets to
-    // ~/Documents). We can't rely on etcetera's XDG_CONFIG_HOME resolution
-    // because Ghostty.swift sets that to Library/Application Support for its
-    // own config.
+    // ios_system keeps HOME in the session, separate from Rust's process HOME.
+    let home = helix_stdx::path::home_dir().ok();
     let config_file = args.config_file.clone().or_else(|| {
-        std::env::var_os("HOME")
-            .map(|h| PathBuf::from(h).join(".config/helix/config.toml"))
+        home.as_ref().map(|path| path.join(".config/helix/config.toml"))
     });
     helix_loader::initialize_config_file(config_file);
     helix_loader::initialize_log_file(args.log_file.clone());
-
-    // Initialize data dir from $HOME so workspace trust files persist correctly.
-    // etcetera resolves data_dir via $HOME which ios_setenv points at ~/Documents,
-    // producing a nonsensical path. Use the same .local/share convention as config.
-    let data_dir = std::env::var_os("HOME")
-        .map(|h| PathBuf::from(h).join(".local/share/helix"));
+    let data_dir = home.map(|path| path.join(".local/share/helix"));
     helix_loader::initialize_data_dir(data_dir);
 
     log::info!("Helix config path: {:?}", helix_loader::config_file());

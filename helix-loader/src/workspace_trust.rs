@@ -11,12 +11,20 @@ use crate::{data_dir, workspace_exclude_file, workspace_trust_file};
 fn normalize_trust_path(path: PathBuf) -> PathBuf {
     #[cfg(target_os = "ios")]
     {
+        // Stored keys are already home-relative. Resolving them against
+        // the current directory can make the same key change between tabs.
+        if path.is_relative() {
+            return path;
+        }
         let canonical = path.canonicalize().unwrap_or(path);
-        if let Some(home) = std::env::var_os("HOME") {
-            let home_path = PathBuf::from(home);
+        if let Ok(home_path) = helix_stdx::path::home_dir() {
             let home_canonical = home_path.canonicalize().unwrap_or(home_path);
             if let Ok(relative) = canonical.strip_prefix(&home_canonical) {
-                return relative.to_path_buf();
+                return if relative.as_os_str().is_empty() {
+                    PathBuf::from(".")
+                } else {
+                    relative.to_path_buf()
+                };
             }
         }
         canonical
@@ -81,72 +89,44 @@ impl WorkspaceTrust {
         WorkspaceTrust { trusted, excluded }
     }
 
-    fn write_trust_to_file(&self) {
-        let mut trust_text = String::new();
-        for workspace in self.trusted.iter() {
-            if let Some(path_str) = workspace.to_str() {
-                trust_text += &format!("{path_str}\n");
-            }
+    fn save(path: PathBuf, entries: &HashSet<PathBuf>) -> std::io::Result<()> {
+        use std::io::{Error, ErrorKind, Write};
+        fs::create_dir_all(data_dir())?;
+        let mut file = tempfile::NamedTempFile::new_in(data_dir())?;
+        for entry in entries {
+            let value = entry
+                .to_str()
+                .filter(|s| !s.is_empty() && !s.contains(['\r', '\n']))
+                .ok_or_else(|| Error::new(ErrorKind::InvalidInput, "Invalid workspace path"))?;
+            writeln!(file, "{value}")?;
         }
-        // let chains aren't supported in current MSRV
-        if let Ok(false) = fs::exists(data_dir()) {
-            if let Err(e) = fs::create_dir_all(data_dir()) {
-                log::error!("Couldn't create helix's data directory: {:?}", e);
-            };
-        }
-        if let Err(e) = fs::write(workspace_trust_file(), trust_text) {
-            log::error!("Error during write of workspace_trust file: {:?}", e);
-        }
+        file.persist(path)?;
+        Ok(())
     }
 
-    fn write_exclusion_to_file(&self) {
-        if let Some(untrusted) = &self.excluded {
-            let mut trust_text = String::new();
-            for workspace in untrusted.iter() {
-                if let Some(path_str) = workspace.to_str() {
-                    trust_text += &format!("{path_str}\n");
-                }
-            }
-            // let chains aren't supported in current MSRV
-            if let Ok(false) = fs::exists(data_dir()) {
-                if let Err(e) = fs::create_dir_all(data_dir()) {
-                    log::error!("Couldn't create helix's data directory: {:?}", e);
-                };
-            }
-            if let Err(e) = fs::write(workspace_exclude_file(), trust_text) {
-                log::error!("Error during write of workspace_trust file: {:?}", e);
-            }
-        } else {
-            log::error!("Called write_untrust_to_file() when self.untrusted is None");
-        }
+    pub fn trust_workspace(&mut self) -> std::io::Result<()> {
+        self.trusted
+            .insert(normalize_trust_path(crate::find_workspace().0));
+        Self::save(workspace_trust_file(), &self.trusted)
     }
 
-    /// Mark current workspace trusted
-    pub fn trust_workspace(&mut self) {
+    pub fn untrust_workspace(&mut self) -> std::io::Result<()> {
+        self.trusted
+            .remove(&normalize_trust_path(crate::find_workspace().0));
+        Self::save(workspace_trust_file(), &self.trusted)
+    }
+
+    pub fn exclude_workspace(&mut self) -> std::io::Result<()> {
         let workspace = normalize_trust_path(crate::find_workspace().0);
-        self.trusted.insert(workspace);
-        self.write_trust_to_file();
-    }
-
-    /// Remove trusted mark from current workspace
-    pub fn untrust_workspace(&mut self) {
-        let workspace = normalize_trust_path(crate::find_workspace().0);
-        self.trusted.remove(&workspace);
-        self.write_trust_to_file();
-    }
-
-    /// Mark current workspace excluded.
-    ///
-    /// Should be called only if `WorkspaceTrust` was created with `WorkspaceTrust::load(true)`
-    pub fn exclude_workspace(&mut self) {
-        let workspace = normalize_trust_path(crate::find_workspace().0);
-        self.trusted.remove(&workspace);
-        if let Some(excluded) = &mut self.excluded {
-            excluded.insert(workspace);
-            self.write_exclusion_to_file();
-        } else {
-            log::error!("Called untrust_workspace_permanent() when self.untrusted is None");
+        let excluded = self
+            .excluded
+            .as_mut()
+            .ok_or_else(|| std::io::Error::other("Workspace exclusions were not loaded"))?;
+        if self.trusted.remove(&workspace) {
+            Self::save(workspace_trust_file(), &self.trusted)?;
         }
+        excluded.insert(workspace);
+        Self::save(workspace_exclude_file(), excluded)
     }
 }
 
@@ -167,7 +147,7 @@ pub fn quick_query_workspace(insecure: bool) -> TrustStatus {
     match fs::read_to_string(workspace_trust_file()) {
         Ok(workspace_trust_file) => {
             for line in workspace_trust_file.split('\n') {
-                if normalize_trust_path(PathBuf::from(line)) == workspace {
+                if !line.is_empty() && normalize_trust_path(PathBuf::from(line)) == workspace {
                     return TrustStatus::Trusted;
                 }
             }
@@ -187,7 +167,7 @@ pub fn quick_query_workspace_with_explicit_untrust(insecure: bool) -> TrustUntru
     match fs::read_to_string(workspace_trust_file()) {
         Ok(workspace_trust_file) => {
             for line in workspace_trust_file.split('\n') {
-                if normalize_trust_path(PathBuf::from(line)) == workspace {
+                if !line.is_empty() && normalize_trust_path(PathBuf::from(line)) == workspace {
                     return TrustUntrustStatus::AllowAlways;
                 }
             }
@@ -199,7 +179,7 @@ pub fn quick_query_workspace_with_explicit_untrust(insecure: bool) -> TrustUntru
     match fs::read_to_string(workspace_exclude_file()) {
         Ok(workspace_untrust_file) => {
             for line in workspace_untrust_file.split('\n') {
-                if normalize_trust_path(PathBuf::from(line)) == workspace {
+                if !line.is_empty() && normalize_trust_path(PathBuf::from(line)) == workspace {
                     return TrustUntrustStatus::DenyAlways;
                 }
             }
