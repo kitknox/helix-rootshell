@@ -11,6 +11,15 @@ extern "C" {
 /// Opaque handle to a running Helix editor instance.
 typedef struct HelixHandle HelixHandle;
 
+/// Called on an editor thread with borrowed tool and workspace strings.
+/// The host owns the socket descriptor even when it returns false.
+typedef bool (*HelixLanguageServerHost)(const char *tool, const char *workspace, int32_t fd);
+
+/// Optional. Configure iOS before creating an editor. The home path is copied.
+/// The callback must live for the entire process. Pass NULL to omit services.
+/// All editors share the first home and callback. Other platforms ignore this call.
+void helix_configure_host(const char *home, HelixLanguageServerHost start);
+
 /// Error codes returned by `helix_last_error_code`.
 enum {
   HELIX_ERROR_NONE = 0,

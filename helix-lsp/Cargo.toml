@@ -13,7 +13,7 @@ homepage.workspace = true
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [features]
-# Optional rootshell iOS transport. Requires the host callback at link time.
+# Optional rootshell iOS transport. The app registers its callback at startup.
 host-lsp = ["tokio/net"]
 
 [dependencies]

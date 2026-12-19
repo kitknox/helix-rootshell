@@ -94,6 +94,7 @@ fi
 build_target() {
     local target="$1"
     local sdk_path="$2"
+    local features=()
     local deploy_key
     local deploy_value
     local cflags_key="CFLAGS_${target//-/_}"
@@ -104,6 +105,7 @@ build_target() {
             deploy_value="$MIN_CATALYST_VERSION"
             ;;
         *-apple-ios|*-apple-ios-sim)
+            features=(--features host-lsp)
             deploy_key="IPHONEOS_DEPLOYMENT_TARGET"
             deploy_value="$MIN_IOS_VERSION"
             ;;
@@ -131,6 +133,7 @@ build_target() {
         "$cflags_key=-isysroot $sdk_path" \
         cargo "+${RUST_TOOLCHAIN}" build \
             --locked \
+            ${features[@]+"${features[@]}"} \
             --manifest-path "$MANIFEST" \
             --target "$target" \
             "${PROFILE_ARGS[@]}" \

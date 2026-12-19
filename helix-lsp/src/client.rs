@@ -227,16 +227,13 @@ impl Client {
         info!("Starting lsp {name:?} in root {root_path:?}");
         #[cfg(all(target_os = "ios", feature = "host-lsp"))]
         let (reader, writer, stderr) = {
+            use std::ffi::CString;
             use std::os::fd::IntoRawFd;
             use std::os::unix::net::UnixStream;
-            use std::ffi::{CString, c_char};
-            unsafe extern "C" {
-                fn rootshell_start_language_server(
-                    tool: *const c_char,
-                    path: *const c_char,
-                    fd: i32,
-                ) -> bool;
-            }
+
+            let start = helix_loader::LANGUAGE_SERVER_HOST
+                .get()
+                .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::NotFound))?;
             let _ = (args, server_environment);
             // Use built-in server slots only. No executable or arguments
             // supplied by workspace configuration cross the host boundary.
@@ -263,10 +260,8 @@ impl Client {
             let (editor, host) = UnixStream::pair()?;
             editor.set_nonblocking(true)?;
             let stream = tokio::net::UnixStream::from_std(editor)?;
-            // Swift takes ownership even when the tool is unavailable.
-            if !unsafe {
-                rootshell_start_language_server(tool.as_ptr(), root.as_ptr(), host.into_raw_fd())
-            } {
+            // SAFETY: the strings outlive the call. Transfer the socket even on failure.
+            if !unsafe { start(tool.as_ptr(), root.as_ptr(), host.into_raw_fd()) } {
                 return Err(std::io::Error::from(std::io::ErrorKind::NotFound).into());
             }
             let (rx, tx) = stream.into_split();

@@ -7,6 +7,13 @@ use helix_stdx::{env::current_working_dir, path};
 use etcetera::base_strategy::{choose_base_strategy, BaseStrategy};
 use std::path::{Path, PathBuf};
 
+/// Optional in-process transport provided by the embedding iOS application.
+pub type LanguageServerHost = unsafe extern "C" fn(*const std::ffi::c_char, *const std::ffi::c_char, i32) -> bool;
+
+#[cfg(target_os = "ios")]
+pub static LANGUAGE_SERVER_HOST: once_cell::sync::OnceCell<LanguageServerHost> =
+    once_cell::sync::OnceCell::new();
+
 pub const VERSION_AND_GIT_HASH: &str = env!("VERSION_AND_GIT_HASH");
 
 static RUNTIME_DIRS: once_cell::sync::Lazy<Vec<PathBuf>> =

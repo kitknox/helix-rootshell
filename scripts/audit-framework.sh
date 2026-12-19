@@ -13,6 +13,7 @@ EXPECTED_SLICES=(
     "xros-arm64-simulator:arm64:26.0"
 )
 EXPECTED_SYMBOLS=(
+    helix_configure_host
     helix_create
     helix_create_with_args
     helix_destroy
@@ -65,6 +66,10 @@ for expected_slice in "${EXPECTED_SLICES[@]}"; do
         exit 1
     }
 
+    if nm -u "$library" 2>/dev/null | grep -E ' _rootshell_(helix_home|start_language_server)$' >/dev/null; then
+        echo "error: $slice requires private host symbols" >&2
+        exit 1
+    fi
     symbols="$(nm -gU "$library" 2>/dev/null || true)"
     for symbol in "${EXPECTED_SYMBOLS[@]}"; do
         count="$(grep -c " _${symbol}$" <<<"$symbols" || true)"

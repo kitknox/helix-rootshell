@@ -32,6 +32,12 @@ Helix runtime data is intentionally not part of the binary product. rootshell
 bundles the matching `runtime/queries`, `runtime/themes`, and `runtime/tutor`
 files in its application resources and passes that directory to HelixKit.
 
+The iOS device and simulator slices include the host language-service transport.
+Call `helix_configure_host` before the first editor to supply the shell home and
+an optional process-lifetime server callback. The callback receives an approved
+tool name, workspace path and private socket descriptor. It owns the descriptor
+on both success and failure. No external application symbols are required.
+
 ## Building and publishing
 
 Release builds require rustc commit `7057231bd78d6c7893f905ea1832365d4c5efe17`

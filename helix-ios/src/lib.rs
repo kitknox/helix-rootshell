@@ -26,6 +26,33 @@ const HELIX_ERROR_THREAD_SPAWN_FAILED: c_int = 5;
 const HELIX_ERROR_INVALID_ARG_UTF8: c_int = 6;
 const HELIX_ERROR_ARG_PARSE_FAILED: c_int = 7;
 
+/// Register immutable application settings before creating the first editor.
+///
+/// # Safety
+/// A non-null home must point to a UTF-8 C string valid for this call.
+/// A supplied callback must remain callable for the lifetime of the process.
+#[no_mangle]
+pub unsafe extern "C" fn helix_configure_host(
+    home: *const c_char,
+    start: Option<helix_loader::LanguageServerHost>,
+) {
+    #[cfg(target_os = "ios")]
+    {
+        if !home.is_null() {
+            if let Ok(value) = unsafe { CStr::from_ptr(home) }.to_str() {
+                if std::path::Path::new(value).is_absolute() {
+                    helix_stdx::path::initialize_shell_home(PathBuf::from(value));
+                }
+            }
+        }
+        if let Some(callback) = start {
+            let _ = helix_loader::LANGUAGE_SERVER_HOST.set(callback);
+        }
+    }
+    #[cfg(not(target_os = "ios"))]
+    let _ = (home, start);
+}
+
 /// Opaque handle to a running Helix editor instance.
 ///
 /// Each instance owns a dedicated thread with its own tokio runtime.
@@ -353,20 +380,6 @@ fn run_helix(
     running: Arc<AtomicBool>,
     resize_rx: mpsc::UnboundedReceiver<(u16, u16)>,
 ) {
-    #[cfg(all(feature = "host-lsp", target_os = "ios"))]
-    {
-        unsafe extern "C" {
-            fn rootshell_helix_home() -> *mut c_char;
-        }
-        // SAFETY: the host returns a new strdup allocation, owned here.
-        let ptr = unsafe { rootshell_helix_home() };
-        if !ptr.is_null() {
-            let home = unsafe { CStr::from_ptr(ptr) }.to_string_lossy().into_owned();
-            unsafe { libc::free(ptr.cast()) };
-            helix_stdx::path::initialize_shell_home(PathBuf::from(home));
-        }
-    }
-
     // Parse CLI arguments first so -c and --log take effect.
     let args = match helix_term::args::Args::parse_from_iter(raw_args) {
         Ok(args) => args,

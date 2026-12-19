@@ -10,7 +10,7 @@ rust-version.workspace = true
 crate-type = ["staticlib"]
 
 [features]
-# Optional rootshell iOS transport. Requires the host callback at link time.
+# Optional rootshell iOS transport. The app registers its callback at startup.
 host-lsp = ["helix-term/host-lsp"]
 
 [dependencies]
