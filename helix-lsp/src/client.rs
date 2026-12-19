@@ -231,19 +231,31 @@ impl Client {
             use std::os::unix::net::UnixStream;
             use std::ffi::{CString, c_char};
             unsafe extern "C" {
-                fn rootshell_start_typescript_lsp(path: *const c_char, fd: i32) -> bool;
+                fn rootshell_start_language_server(
+                    tool: *const c_char,
+                    path: *const c_char,
+                    fd: i32,
+                ) -> bool;
             }
             let _ = (args, server_environment);
-            if cmd != "typescript-language-server" {
-                return Err(std::io::Error::from(std::io::ErrorKind::NotFound).into());
-            }
+            // Use built-in server slots only. No executable or arguments
+            // supplied by workspace configuration cross the host boundary.
+            let tool = match cmd {
+                "typescript-language-server" => c"typescript",
+                "clangd" => c"llvm",
+                "ty" => c"python",
+                "gopls" => c"go",
+                _ => return Err(std::io::Error::from(std::io::ErrorKind::NotFound).into()),
+            };
             let root = CString::new(root_path.as_os_str().as_encoded_bytes())
                 .map_err(|_| std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
             let (editor, host) = UnixStream::pair()?;
             editor.set_nonblocking(true)?;
             let stream = tokio::net::UnixStream::from_std(editor)?;
             // Swift takes ownership even when the tool is unavailable.
-            if !unsafe { rootshell_start_typescript_lsp(root.as_ptr(), host.into_raw_fd()) } {
+            if !unsafe {
+                rootshell_start_language_server(tool.as_ptr(), root.as_ptr(), host.into_raw_fd())
+            } {
                 return Err(std::io::Error::from(std::io::ErrorKind::NotFound).into());
             }
             let (rx, tx) = stream.into_split();
