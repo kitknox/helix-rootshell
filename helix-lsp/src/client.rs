@@ -30,10 +30,13 @@ use std::{
     },
 };
 use std::{future::Future, sync::OnceLock};
-use std::{path::Path, process::Stdio};
+use std::path::Path;
+#[cfg(not(all(target_os = "ios", feature = "host-lsp")))]
+use std::process::Stdio;
+#[cfg(not(all(target_os = "ios", feature = "host-lsp")))]
+use tokio::process::{Child, Command};
 use tokio::{
     io::{BufReader, BufWriter},
-    process::{Child, Command},
     sync::{
         mpsc::{channel, UnboundedReceiver, UnboundedSender},
         Notify, OnceCell,
@@ -55,6 +58,7 @@ fn workspace_for_uri(uri: lsp::Url) -> WorkspaceFolder {
 pub struct Client {
     id: LanguageServerId,
     name: String,
+    #[cfg(not(all(target_os = "ios", feature = "host-lsp")))]
     _process: Child,
     server_tx: UnboundedSender<Payload>,
     request_counter: AtomicU64,
@@ -221,25 +225,55 @@ impl Client {
         Arc<Notify>,
     )> {
         info!("Starting lsp {name:?} in root {root_path:?}");
-        // Resolve path to the binary
-        let cmd = helix_stdx::env::which(cmd)?;
+        #[cfg(all(target_os = "ios", feature = "host-lsp"))]
+        let (reader, writer, stderr) = {
+            use std::os::fd::IntoRawFd;
+            use std::os::unix::net::UnixStream;
+            use std::ffi::{CString, c_char};
+            unsafe extern "C" {
+                fn rootshell_start_typescript_lsp(path: *const c_char, fd: i32) -> bool;
+            }
+            let _ = (args, server_environment);
+            if cmd != "typescript-language-server" {
+                return Err(std::io::Error::from(std::io::ErrorKind::NotFound).into());
+            }
+            let root = CString::new(root_path.as_os_str().as_encoded_bytes())
+                .map_err(|_| std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
+            let (editor, host) = UnixStream::pair()?;
+            editor.set_nonblocking(true)?;
+            let stream = tokio::net::UnixStream::from_std(editor)?;
+            // Swift takes ownership even when the tool is unavailable.
+            if !unsafe { rootshell_start_typescript_lsp(root.as_ptr(), host.into_raw_fd()) } {
+                return Err(std::io::Error::from(std::io::ErrorKind::NotFound).into());
+            }
+            let (rx, tx) = stream.into_split();
+            (BufReader::new(rx), BufWriter::new(tx), BufReader::new(tokio::io::empty()))
+        };
 
-        let process = Command::new(cmd)
-            .envs(server_environment)
-            .args(args)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .current_dir(&root_path)
-            // make sure the process is reaped on drop
-            .kill_on_drop(true)
-            .spawn();
+        #[cfg(not(all(target_os = "ios", feature = "host-lsp")))]
+        let (process, reader, writer, stderr) = {
+            // Resolve path to the binary
+            let cmd = helix_stdx::env::which(cmd)?;
 
-        let mut process = process?;
+            let process = Command::new(cmd)
+                .envs(server_environment)
+                .args(args)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .current_dir(&root_path)
+                // make sure the process is reaped on drop
+                .kill_on_drop(true)
+                .spawn();
 
-        let writer = BufWriter::new(process.stdin.take().expect("Failed to open stdin"));
-        let reader = BufReader::new(process.stdout.take().expect("Failed to open stdout"));
-        let stderr = BufReader::new(process.stderr.take().expect("Failed to open stderr"));
+            let mut process = process?;
+
+            let writer = BufWriter::new(process.stdin.take().expect("Failed to open stdin"));
+            let reader = BufReader::new(process.stdout.take().expect("Failed to open stdout"));
+            let stderr = BufReader::new(process.stderr.take().expect("Failed to open stderr"));
+
+            (process, reader, writer, stderr)
+        };
 
         let (server_rx, server_tx, initialize_notify) =
             Transport::start(reader, writer, stderr, id, name.clone());
@@ -252,6 +286,7 @@ impl Client {
         let client = Self {
             id,
             name,
+            #[cfg(not(all(target_os = "ios", feature = "host-lsp")))]
             _process: process,
             server_tx,
             request_counter: AtomicU64::new(0),

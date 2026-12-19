@@ -12,6 +12,10 @@ homepage.workspace = true
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
+[features]
+# Optional rootshell iOS transport. Requires the host callback at link time.
+host-lsp = ["tokio/net"]
+
 [dependencies]
 helix-stdx = { path = "../helix-stdx" }
 helix-core = { path = "../helix-core" }

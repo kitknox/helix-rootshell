@@ -31,6 +31,8 @@ assets = [
 ]
 
 [features]
+# Optional rootshell iOS transport. Requires the host callback at link time.
+host-lsp = ["helix-lsp/host-lsp"]
 default = ["git"]
 unicode-lines = ["helix-core/unicode-lines", "helix-view/unicode-lines"]
 integration = ["helix-event/integration_test"]

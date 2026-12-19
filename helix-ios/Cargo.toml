@@ -9,6 +9,10 @@ rust-version.workspace = true
 [lib]
 crate-type = ["staticlib"]
 
+[features]
+# Optional rootshell iOS transport. Requires the host callback at link time.
+host-lsp = ["helix-term/host-lsp"]
+
 [dependencies]
 helix-term = { path = "../helix-term", default-features = false, features = ["ios", "libgit2"] }
 helix-core = { path = "../helix-core" }

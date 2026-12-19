@@ -11,11 +11,18 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::{
     io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, BufWriter},
-    process::{ChildStderr, ChildStdin, ChildStdout},
     sync::{
         mpsc::{unbounded_channel, Sender, UnboundedReceiver, UnboundedSender},
         Mutex, Notify,
     },
+};
+
+#[cfg(not(all(target_os = "ios", feature = "host-lsp")))]
+use tokio::process::{ChildStderr, ChildStdin, ChildStdout};
+#[cfg(all(target_os = "ios", feature = "host-lsp"))]
+use tokio::{
+    io::Empty as ChildStderr,
+    net::unix::{OwnedReadHalf as ChildStdout, OwnedWriteHalf as ChildStdin},
 };
 
 #[derive(Debug)]

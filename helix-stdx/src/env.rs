@@ -9,12 +9,21 @@ use std::{
 use once_cell::sync::Lazy;
 
 // We keep the CWD as a static so that we can access it in places where we don't have access to the Editor
+#[cfg(target_os = "ios")]
+thread_local! {
+    static EDITOR_CWD: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
 static CWD: RwLock<Option<PathBuf>> = RwLock::new(None);
 
 /// Get the current working directory.
 /// This information is managed internally as the call to std::env::current_dir
 /// might fail if the cwd has been deleted.
 pub fn current_working_dir() -> PathBuf {
+    #[cfg(target_os = "ios")]
+    if let Some(path) = EDITOR_CWD.with_borrow(Clone::clone) {
+        return path;
+    }
     if let Some(path) = &*CWD.read().unwrap() {
         return path.clone();
     }
@@ -41,10 +50,20 @@ pub fn current_working_dir() -> PathBuf {
 /// Update the current working directory.
 pub fn set_current_working_dir(path: impl AsRef<Path>) -> std::io::Result<Option<PathBuf>> {
     let path = crate::path::canonicalize(path);
-    std::env::set_current_dir(&path)?;
-    let mut cwd = CWD.write().unwrap();
-
-    Ok(cwd.replace(path))
+    #[cfg(target_os = "ios")]
+    {
+        // chdir is process-wide. Keep each editor's project on its own threads.
+        if !path.is_dir() {
+            return Err(std::io::Error::from(std::io::ErrorKind::NotADirectory));
+        }
+        Ok(EDITOR_CWD.replace(Some(path)))
+    }
+    #[cfg(not(target_os = "ios"))]
+    {
+        std::env::set_current_dir(&path)?;
+        let mut cwd = CWD.write().unwrap();
+        Ok(cwd.replace(path))
+    }
 }
 
 /// Checks if the given environment variable is set.

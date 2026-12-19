@@ -436,7 +436,11 @@ fn run_helix(
 
     // Create a dedicated tokio runtime for this editor instance.
     // The integration_test feature makes helix-event statics per-runtime.
+    let initial_workspace = helix_stdx::env::current_working_dir();
     let rt = match tokio::runtime::Builder::new_multi_thread()
+        .on_thread_start(move || {
+            let _ = helix_stdx::env::set_current_working_dir(&initial_workspace);
+        })
         .worker_threads(1)
         .enable_all()
         .build()
