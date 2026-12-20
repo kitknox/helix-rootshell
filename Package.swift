@@ -1,8 +1,8 @@
 // swift-tools-version: 5.9
 import PackageDescription
 
-let releaseVersion = "0.1.9"
-let releaseChecksum = "45a8c546f6c7902f1e6a69203f8fc77d8d06c9e71f257c20a23e56c45ff46715"
+let releaseVersion = "0.1.10"
+let releaseChecksum = "02591df2b26d45e6d0cf189124418372389e45e836eb814ca4db953c29723b56"
 
 let package = Package(
     name: "helix-rootshell",
