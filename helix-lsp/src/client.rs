@@ -244,6 +244,15 @@ impl Client {
                 "gopls" => c"go",
                 "sourcekit-lsp" => c"swift",
                 "rust-analyzer" => c"rust",
+                "zls" => c"zig",
+                "bash-language-server" => c"shell",
+                "lua-language-server" => c"lua",
+                "ruby-lsp" => c"ruby",
+                "vscode-json-language-server" => c"json",
+                "vscode-html-language-server" => c"html",
+                "vscode-css-language-server" => c"css",
+                "taplo" => c"toml",
+                "yaml-language-server" => c"yaml",
                 _ => return Err(std::io::Error::from(std::io::ErrorKind::NotFound).into()),
             };
             // A trusted parent may contain several Go modules linked via
